@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moja Gra w Stylu Slither.io</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111424;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        h1 {
+            margin: 5px 0;
+            font-size: 24px;
+        }
+        #scoreBoard {
+            font-size: 18px;
+            margin-bottom: 10px;
+            background: rgba(255,255,255,0.1);
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+        canvas {
+            background-color: #1a1d36;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 10px;
+            cursor: crosshair;
+        }
+        #gameOverScreen {
+            display: none;
+            position: absolute;
+            background: rgba(17, 20, 36, 0.9);
+            width: 800px;
+            height: 500px;
+            border-radius: 10px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        button {
+            background: #ff4757;
+            color: white;
+            border: none;
+            padding: 10px 25px;
+            font-size: 18px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-top: 15px;
+        }
+        button:hover {
+            background: #ff6b81;
+            transform: scale(1.05);
+        }
+    </style>
+
+    <!-- ========================================== -->
+    <!-- MIEJSCE NA TWÓJ LICZNIK ODWIEDZIN (KROK 3)  -->
+    <!-- Tutaj wkleisz kod, który da Ci np. Google Analytics -->
+    <!-- ========================================== -->
+
+</head>
+<body>
+
+    <h1>Wąż .IO - Moja Pierwsza Gra</h1>
+    <div id="scoreBoard">Wynik: <span id="score">0</span></div>
+
+    <div style="position: relative;">
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+        
+        <div id="gameOverScreen">
+            <h2>Koniec Gry!</h2>
+            <p>Twój ostateczny wynik: <span id="finalScore">0</span></p>
+            <button onclick="resetGame()">Zagraj Ponownie</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreElement = document.getElementById('finalScore');
+
+        // Ustawienia gry
+        let snake = [];
+        let snakeLength = 15;
+        let snakeX = 400;
+        let snakeY = 250;
+        let snakeRadius = 12;
+        let speed = 4;
+        
+        let mouse = { x: 400, y: 250 };
+        let foods = [];
+        let score = 0;
+        let isGameOver = false;
+
+        // Kolory dla węża i jedzenia
+        const colors = ['#ff4757', '#2ed573', '#1e90ff', '#ffa502', '#9b59b6', '#00d2d3'];
+
+        // Śledzenie myszki
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        // Tworzenie jedzenia
+        function spawnFood() {
+            return {
+                x: Math.random() * (canvas.width - 20) + 10,
+                y: Math.random() * (canvas.height - 20) + 10,
+                radius: Math.random() * 4 + 3,
+                color: colors[Math.floor(Math.random() * colors.length)]
+            };
+        }
+
+        // Inicjalizacja węża
+        for(let i = 0; i < snakeLength; i++) {
+            snake.push({x: snakeX, y: snakeY, color: '#2ed573'});
+        }
+
+        // Generuj początkowe jedzenie
+        for(let i = 0; i < 30; i++) {
+            foods.push(spawnFood());
+        }
+
+        function gameLoop() {
+            if (isGameOver) return;
+
+            // Czyszczenie planszy
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Rysowanie siatki w tle (jak w slither.io)
+            ctx.strokeStyle = '#23274a';
+            ctx.lineWidth = 1;
+            for(let x = 0; x < canvas.width; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+            for(let y = 0; y < canvas.height; y += 40) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+
+            // Rysowanie jedzenia
+            foods.forEach((food) => {
+                ctx.beginPath();
+                ctx.arc(food.x, food.y, food.radius, 0, Math.PI * 2);
+                ctx.fillStyle = food.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = food.color;
+                ctx.fill();
+                ctx.shadowBlur = 0; // reset cienia
+            });
+
+            // Fizyka ruchu głowy w stronę myszki
+            let dx = mouse.x - snakeX;
+            let dy = mouse.y - snakeY;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance > 5) {
+                snakeX += (dx / distance) * speed;
+                snakeY += (dy / distance) * speed;
+            }
+
+            // Kolizja ze ścianami (Koniec gry)
+            if (snakeX < 0 || snakeX > canvas.width || snakeY < 0 || snakeY > canvas.height) {
+                endGame();
+            }
+
+            // Logika poruszania ogona
+            snake.unshift({x: snakeX, y: snakeY});
+            if (snake.length > snakeLength) {
+                snake.pop();
+            }
+
+            // Rysowanie węża (od końca do głowy)
+            for(let i = snake.length - 1; i >= 0; i--) {
+                ctx.beginPath();
+                ctx.arc(snake[i].x, snake[i].y, snakeRadius, 0, Math.PI * 2);
+                // Głowa ma inny kolor
+                ctx.fillStyle = i === 0 ? '#00ff7f' : '#2ed573';
+                ctx.fill();
+                ctx.strokeStyle = '#1a1d36';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Zjadanie kropek
+            foods.forEach((food, index) => {
+                let fdx = snakeX - food.x;
+                let fdy = snakeY - food.y;
+                let fDist = Math.sqrt(fdx * fdx + fdy * fdy);
+
+                if (fDist < snakeRadius + food.radius) {
+                    foods.splice(index, 1);
+                    score += 10;
+                    snakeLength += 2; // wąż rośnie
+                    scoreElement.innerText = score;
+                    foods.push(spawnFood()); // nowa kropka na miejsce zjedzonej
+                }
+            });
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            isGameOver = true;
+            finalScoreElement.innerText = score;
+            gameOverScreen.style.display = 'flex';
+        }
+
+        function resetGame() {
+            snake = [];
+            snakeLength = 15;
+            snakeX = 400;
+            snakeY = 250;
+            mouse = { x: 400, y: 250 };
+            score = 0;
+            scoreElement.innerText = score;
+            isGameOver = false;
+            gameOverScreen.style.display = 'none';
+            
+            for(let i = 0; i < snakeLength; i++) {
+                snake.push({x: snakeX, y: snakeY});
+            }
+            
+            gameLoop();
+        }
+
+        // Start gry
+        gameLoop();
+    </script>
+</body>
+</html>
